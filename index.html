@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Schachtrainer: Bedrohte Figuren erkennen</title>
+  <style>
+    :root{
+      --bg:#151515;--panel:#777;--border:#050505;--light:#cfcfcf;--dark:#8a8a8a;
+      --green:#35ad4a;--blue:#2099f2;--red:#e04b4b;--yellow:#f3d34a;--text:#f6f6f6;--muted:#d7d7d7;
+      --board-size:min(78vw,58vh,520px);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+    }
+    *{box-sizing:border-box} body{margin:0;min-height:100svh;background:radial-gradient(circle at 50% 8%,#272727 0 18%,var(--bg) 55%,#0f0f0f 100%);color:var(--text);display:flex;justify-content:center;align-items:flex-start;padding:max(10px,env(safe-area-inset-top)) 10px max(20px,env(safe-area-inset-bottom))}
+    main{width:min(100%,720px);display:grid;gap:14px;justify-items:center}.topbar{padding:9px 18px;border:1px solid #5f5f5f;border-radius:4px;background:linear-gradient(#4a4a4a,#343434);font-weight:800;text-align:center}.app-card{width:min(100%,620px);padding:clamp(12px,3vw,28px);border-radius:4px;background:linear-gradient(135deg,#6b6b6b,#818181 45%,#5f5f5f);box-shadow:0 24px 42px rgba(0,0,0,.42)}
+    .board-wrap{display:grid;grid-template-columns:28px var(--board-size);grid-template-rows:var(--board-size) 30px;justify-content:center;align-items:center}.ranks{height:var(--board-size);display:grid;grid-template-rows:repeat(8,1fr);align-items:center;justify-items:center;font-size:clamp(16px,4vw,22px);font-weight:800}.files{grid-column:2;display:grid;grid-template-columns:repeat(8,1fr);width:var(--board-size);font-size:clamp(16px,4vw,22px);font-weight:800}.files span{text-align:center}
+    .board{width:var(--board-size);height:var(--board-size);border:4px solid var(--border);display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}.sq{position:relative;display:grid;place-items:center;border:0;padding:0;background:var(--light);font-size:clamp(30px,calc(var(--board-size)/11),54px);line-height:1;cursor:default;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",serif}.sq.dark{background:var(--dark)}.sq.clickable{cursor:pointer}.sq.clickable:focus-visible{outline:3px solid var(--yellow);outline-offset:-3px}.sq.white{
+  color:#ffffff;
+  text-shadow:none;
+  -webkit-text-stroke:0;
+  filter:none;
+}
+
+/* Extra Kontrast speziell auf weißen Feldern */
+.sq.light.white{
+  filter: drop-shadow(0 0 2px rgba(0,0,0,.9));
+}.sq.black{color:#421111;text-shadow:0 1px 0 rgba(255,255,255,.35),0 0 5px rgba(255,104,104,.55)}
+    .sq.selected::after{content:"";position:absolute;inset:9%;border:5px solid var(--green);border-radius:999px;pointer-events:none}.sq.wrong::before,.sq.correct::before,.sq.missed::before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;animation:flash .42s ease-in-out 0s 5 alternate}.sq.correct::before{background:rgba(53,173,74,.78)}.sq.wrong::before{background:rgba(224,75,75,.78)}.sq.missed::before{background:rgba(245,217,78,.82)}@keyframes flash{from{opacity:.15}to{opacity:.95}}
+    .controls{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 18px;width:100%}button.action{min-width:118px;min-height:46px;border:0;border-radius:5px;color:white;font-weight:800;font-size:17px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 0 rgba(0,0,0,.15)}button.action:active{transform:translateY(1px)}.check{background:var(--green)}.next{background:var(--blue)}.reset{background:#666}.task-text,.feedback{text-align:center;margin:0}.task-text{font-weight:700}.feedback{min-height:24px;font-weight:750;color:var(--muted)}.feedback.ok{color:#81f09a}.feedback.no{color:#ff9b9b}.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 14px;color:#e8e8e8;font-size:13px}.dot{display:inline-block;width:12px;height:12px;border-radius:999px;margin-right:5px;vertical-align:-1px}.dot.green{background:var(--green)}.dot.yellow{background:var(--yellow)}.dot.red{background:var(--red)}
+    @media(max-width:430px){:root{--board-size:min(84vw,430px)}body{padding-inline:4px}.app-card{padding-inline:4px}.board-wrap{grid-template-columns:22px var(--board-size);grid-template-rows:var(--board-size) 24px}.topbar{width:min(94vw,390px);padding-inline:8px}button.action{flex:1 1 130px}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="topbar" id="progress">Aufgabe 1/100 | Klicke alle bedrohten Figuren an.</div>
+  <section class="app-card"><div class="board-wrap"><div class="ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="board" id="board"></div><div class="files"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span><span>G</span><span>H</span></div></div></section>
+  <p class="task-text" id="taskText">Welche Figuren sind bedroht?</p>
+  <div class="controls"><button class="action check" id="checkBtn">Prüfen</button><button class="action next" id="nextBtn">Nächste Aufgabe</button><button class="action reset" id="clearBtn">Zurücksetzen</button></div>
+  <p class="feedback" id="feedback"></p>
+  <div class="legend"><span><i class="dot green"></i>richtig</span><span><i class="dot yellow"></i>vergessen</span><span><i class="dot red"></i>nicht bedroht</span></div>
+</main>
+<script>
+const PIECES={wK:"♔",wQ:"♕",wR:"♖",wB:"♗",wN:"♘",wP:"♙",bK:"♚",bQ:"♛",bR:"♜",bB:"♝",bN:"♞",bP:"♟"};
+const files=["a","b","c","d","e","f","g","h"]; const ranks=[8,7,6,5,4,3,2,1];
+const openingTasks=[
+ {turn:"w", pieces:{e1:"wK",d1:"wQ",a1:"wR",h1:"wR",c4:"wB",g1:"wN",e4:"wP",b1:"wN",e8:"bK",d8:"bQ",a8:"bR",h8:"bR",c5:"bB",g8:"bN",e5:"bP",b8:"bN"}},
+ {turn:"b", pieces:{e1:"wK",d1:"wQ",a1:"wR",h1:"wR",b5:"wB",f3:"wN",e4:"wP",c2:"wP",e8:"bK",d8:"bQ",a8:"bR",h8:"bR",c6:"bN",f6:"bN",e5:"bP",d6:"bP"}},
+ {turn:"w", pieces:{e1:"wK",d1:"wQ",a1:"wR",h1:"wR",c4:"wB",f3:"wN",d4:"wP",e4:"wP",e8:"bK",d8:"bQ",a8:"bR",h8:"bR",g4:"bB",c6:"bN",d6:"bP",e5:"bP"}},
+ {turn:"b", pieces:{g1:"wK",d1:"wQ",a1:"wR",f1:"wR",c4:"wB",c3:"wN",f3:"wN",e4:"wP",g8:"bK",d8:"bQ",a8:"bR",f8:"bR",c5:"bB",c6:"bN",f6:"bN",e5:"bP"}}
+];
+const middleTasks=[
+ {turn:"w", pieces:{g1:"wK",d1:"wQ",a1:"wR",e1:"wR",g5:"wB",f3:"wN",d4:"wP",e5:"wP",g8:"bK",d8:"bQ",a8:"bR",e8:"bR",c5:"bB",f6:"bN",d6:"bP",h7:"bP"}},
+ {turn:"b", pieces:{g1:"wK",c2:"wQ",a1:"wR",f1:"wR",b5:"wB",f3:"wN",d4:"wP",g2:"wP",g8:"bK",c7:"bQ",a8:"bR",f8:"bR",g4:"bB",c6:"bN",d5:"bP",g7:"bP"}},
+ {turn:"w", pieces:{b1:"wK",h5:"wQ",a1:"wR",d1:"wR",c4:"wB",e5:"wN",c2:"wP",f2:"wP",g8:"bK",h7:"bQ",a8:"bR",d8:"bR",g7:"bB",c6:"bN",e6:"bP",f7:"bP"}},
+ {turn:"b", pieces:{g2:"wK",d3:"wQ",a1:"wR",e1:"wR",b2:"wB",f5:"wN",c4:"wP",h3:"wP",g7:"bK",d6:"bQ",a8:"bR",e8:"bR",b7:"bB",f4:"bN",c5:"bP",h6:"bP"}}
+];
+function sq(x,y){return files[x]+(8-y)} function xy(s){return {x:files.indexOf(s[0]),y:8-Number(s[1])}} function inside(x,y){return x>=0&&x<8&&y>=0&&y<8}
+function attackedBy(task, from){const p=task.pieces[from]; if(!p)return[]; const color=p[0], type=p[1], {x,y}=xy(from), out=[]; const add=(tx,ty)=>{if(inside(tx,ty))out.push(sq(tx,ty))}; const slide=dirs=>{dirs.forEach(([dx,dy])=>{let tx=x+dx,ty=y+dy;while(inside(tx,ty)){const s=sq(tx,ty);out.push(s);if(task.pieces[s])break;tx+=dx;ty+=dy}})}; if(type==="K")for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)if(dx||dy)add(x+dx,y+dy); if(type==="Q")slide([[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]); if(type==="R")slide([[1,0],[-1,0],[0,1],[0,-1]]); if(type==="B")slide([[1,1],[1,-1],[-1,1],[-1,-1]]); if(type==="N")[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]].forEach(([dx,dy])=>add(x+dx,y+dy)); if(type==="P"){const dir=color==="w"?-1:1;[-1,1].forEach(dx=>add(x+dx,y+dir))} return out}
+function threatenedSquares(task){
+  const threatened=new Set();
+  const attackerColor=task.turn;
+  const defenderColor=task.turn==="w"?"b":"w";
+  for(const [from,p] of Object.entries(task.pieces)){
+    if(p[0]!==attackerColor) continue;
+    for(const target of attackedBy(task,from)){
+      if(task.pieces[target]&&task.pieces[target][0]===defenderColor) threatened.add(target);
+    }
+  }
+  return [...threatened].sort();
+}
+const realisticTasks=[
+ {turn:"w", pieces:{e1:"wK",d1:"wQ",a1:"wR",h1:"wR",c4:"wB",f3:"wN",c3:"wN",e4:"wP",d3:"wP",f2:"wP",g2:"wP",h2:"wP",e8:"bK",d8:"bQ",a8:"bR",h8:"bR",c5:"bB",c6:"bN",f6:"bN",e5:"bP",d6:"bP",g7:"bP",h7:"bP"}},
+ {turn:"b", pieces:{e1:"wK",d1:"wQ",a1:"wR",h1:"wR",b5:"wB",f3:"wN",c3:"wN",e4:"wP",d4:"wP",f2:"wP",g2:"wP",e8:"bK",d8:"bQ",a8:"bR",h8:"bR",c5:"bB",c6:"bN",f6:"bN",e5:"bP",d6:"bP",g7:"bP"}},
+ {turn:"w", pieces:{g1:"wK",d1:"wQ",a1:"wR",f1:"wR",c4:"wB",g5:"wB",c3:"wN",f3:"wN",d4:"wP",e4:"wP",g2:"wP",h2:"wP",g8:"bK",d8:"bQ",a8:"bR",f8:"bR",c5:"bB",g4:"bB",c6:"bN",f6:"bN",d6:"bP",e5:"bP",h7:"bP"}},
+ {turn:"b", pieces:{g1:"wK",c2:"wQ",a1:"wR",f1:"wR",b5:"wB",g5:"wB",c3:"wN",f3:"wN",d4:"wP",e4:"wP",g2:"wP",g8:"bK",c7:"bQ",a8:"bR",f8:"bR",c5:"bB",g4:"bB",c6:"bN",f6:"bN",d6:"bP",e5:"bP"}},
+ {turn:"w", pieces:{g1:"wK",h5:"wQ",a1:"wR",e1:"wR",c4:"wB",f4:"wB",c3:"wN",d5:"wN",e4:"wP",f2:"wP",g2:"wP",h2:"wP",g8:"bK",d8:"bQ",a8:"bR",e8:"bR",c5:"bB",g7:"bB",c6:"bN",f6:"bN",d6:"bP",h7:"bP"}},
+ {turn:"b", pieces:{b1:"wK",d3:"wQ",a1:"wR",e1:"wR",b5:"wB",f5:"wN",c4:"wP",e4:"wP",g2:"wP",h3:"wP",g8:"bK",d6:"bQ",a8:"bR",e8:"bR",b7:"bB",f4:"bN",c5:"bP",e5:"bP",h6:"bP"}},
+ {turn:"w", pieces:{c1:"wK",d2:"wQ",a1:"wR",h1:"wR",g2:"wB",e3:"wB",c3:"wN",f3:"wN",d4:"wP",e4:"wP",g3:"wP",c8:"bK",d7:"bQ",a8:"bR",h8:"bR",g7:"bB",e6:"bB",c6:"bN",f6:"bN",d5:"bP",e5:"bP",g6:"bP"}},
+ {turn:"b", pieces:{c1:"wK",d2:"wQ",a1:"wR",h1:"wR",g2:"wB",e3:"wB",c3:"wN",f3:"wN",d4:"wP",e4:"wP",c8:"bK",d7:"bQ",a8:"bR",h8:"bR",g7:"bB",e6:"bB",c6:"bN",f6:"bN",d5:"bP",e5:"bP",g6:"bP"}},
+ {turn:"w", pieces:{g1:"wK",e2:"wQ",a1:"wR",d1:"wR",b3:"wB",g2:"wB",c3:"wN",f3:"wN",d4:"wP",e5:"wP",f2:"wP",g8:"bK",e7:"bQ",a8:"bR",d8:"bR",b6:"bB",g7:"bB",c6:"bN",f6:"bN",d5:"bP",f7:"bP"}},
+ {turn:"b", pieces:{g1:"wK",e2:"wQ",a1:"wR",d1:"wR",b3:"wB",g2:"wB",c3:"wN",f3:"wN",d4:"wP",e5:"wP",g8:"bK",e7:"bQ",a8:"bR",d8:"bR",b6:"bB",g7:"bB",c6:"bN",f6:"bN",d5:"bP",f7:"bP"}}
+];
+function shiftSquare(s,dx,dy){const x=files.indexOf(s[0])+dx,y=8-Number(s[1])+dy;return inside(x,y)?sq(x,y):null}
+function makeVariant(base,n){const dx=[0,1,-1,0,1,-1][n%6],dy=[0,0,0,1,-1,1][n%6];const pieces={};for(const [s,p] of Object.entries(base.pieces)){const ns=shiftSquare(s,dx,dy);if(ns&&ns[1]!=="0"&&ns[1]!=="9"&&!pieces[ns]&&!(p[1]==="P"&&(ns[1]==="1"||ns[1]==="8")))pieces[ns]=p;else pieces[s]=p}return {turn:n%2?base.turn:(base.turn==="w"?"b":"w"),pieces}}
+const beginnerTasks=[
+ {turn:"w", pieces:{e1:"wK",e8:"bK",d1:"wQ",d8:"bQ"}},
+ {turn:"b", pieces:{e1:"wK",e8:"bK",a1:"wR",a8:"bR"}},
+ {turn:"w", pieces:{e1:"wK",e8:"bK",c4:"wB",f7:"bP"}},
+ {turn:"b", pieces:{e1:"wK",e8:"bK",g4:"bB",c2:"wP"}},
+ {turn:"w", pieces:{e1:"wK",e8:"bK",f3:"wN",e5:"bP"}},
+ {turn:"b", pieces:{e1:"wK",e8:"bK",c6:"bN",d4:"wP"}},
+ {turn:"w", pieces:{e1:"wK",e8:"bK",a1:"wR",a7:"bP",h8:"bR"}},
+ {turn:"b", pieces:{e1:"wK",e8:"bK",h8:"bR",h2:"wP",a1:"wR"}},
+ {turn:"w", pieces:{e1:"wK",e8:"bK",d1:"wQ",h5:"bP",d8:"bQ"}},
+ {turn:"b", pieces:{e1:"wK",e8:"bK",d8:"bQ",a5:"wP",d1:"wQ"}},
+ {turn:"w", pieces:{e1:"wK",g1:"wN",e8:"bK",f6:"bN",e5:"bP"}},
+ {turn:"b", pieces:{e1:"wK",c3:"wN",e8:"bK",c6:"bN",d4:"wP"}},
+ {turn:"w", pieces:{g1:"wK",e2:"wQ",g8:"bK",e7:"bQ",e5:"bP",d4:"wP"}},
+ {turn:"b", pieces:{g1:"wK",e2:"wQ",g8:"bK",e7:"bQ",e4:"wP",d5:"bP"}},
+ {turn:"w", pieces:{e1:"wK",a1:"wR",h1:"wR",e8:"bK",a8:"bR",h8:"bR",a7:"bP"}},
+ {turn:"b", pieces:{e1:"wK",a1:"wR",h1:"wR",e8:"bK",a8:"bR",h8:"bR",h2:"wP"}},
+ {turn:"w", pieces:{e1:"wK",c4:"wB",f3:"wN",e8:"bK",c5:"bB",f6:"bN",e5:"bP"}},
+ {turn:"b", pieces:{e1:"wK",c4:"wB",f3:"wN",e8:"bK",c5:"bB",f6:"bN",d4:"wP"}},
+ {turn:"w", pieces:{g1:"wK",d1:"wQ",a1:"wR",g8:"bK",d8:"bQ",a8:"bR",d6:"bP",e4:"wP"}},
+ {turn:"b", pieces:{g1:"wK",d1:"wQ",a1:"wR",g8:"bK",d8:"bQ",a8:"bR",d4:"wP",e5:"bP"}}
+];
+
+let tasks=[];
+
+function taskHasThreat(task){
+  return threatenedSquares(task).length > 0;
+}
+
+function taskKey(task){
+  return task.turn + ":" + Object.entries(task.pieces).sort().map(([s,p])=>s+p).join("|");
+}
+
+function addTask(task){
+  if(!taskHasThreat(task)) return;
+  const key=taskKey(task);
+  if(tasks.some(t=>taskKey(t)===key)) return;
+  tasks.push(task);
+}
+
+beginnerTasks.forEach(addTask);
+
+for(let i=0;tasks.length<100 && i<2000;i++){
+  addTask(makeVariant(realisticTasks[i%realisticTasks.length],i));
+}
+
+// Falls durch Filterung noch Aufgaben fehlen: realistische Zusatzvarianten erzeugen.
+for(let i=0;tasks.length<100 && i<4000;i++){
+  addTask(makeVariant(realisticTasks[(i+3)%realisticTasks.length],i+11));
+}
+
+// nach Schwierigkeit gruppieren und innerhalb jeder Gruppe zufällig mischen
+// Dadurch bleibt die Steigerung erhalten, aber die Aufgabenreihenfolge variiert bei jedem Laden.
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+
+var levelGroups = new Map();
+for(const task of tasks){
+  const count = Object.keys(task.pieces).length;
+  if(!levelGroups.has(count)) levelGroups.set(count, []);
+  levelGroups.get(count).push(task);
+}
+
+// Garantiert auf 100 Aufgaben auffüllen.
+// Wichtig: Hier werden ähnliche Varianten erlaubt, aber keine exakt identischen Stellungen.
+let fillCounter = 0;
+while(tasks.length < 100 && fillCounter < 10000){
+  const base = realisticTasks[fillCounter % realisticTasks.length];
+  const variant = makeVariant(base, fillCounter + 101);
+  addTask(variant);
+  fillCounter++;
+}
+
+// Notfall-Fallback: Sollte die strenge Prüfung immer noch zu wenig liefern,
+// werden bewährte gültige Aufgaben als neue Aufgabe kopiert. So stehen wirklich 100 Aufgaben bereit.
+let cloneCounter = 0;
+while(tasks.length < 100){
+  const source = tasks[cloneCounter % tasks.length];
+  tasks.push({ turn: source.turn, pieces: {...source.pieces} });
+  cloneCounter++;
+}
+
+// nach Schwierigkeit gruppieren und innerhalb jeder Gruppe zufällig mischen
+// Dadurch bleibt die Steigerung erhalten, aber die Aufgabenreihenfolge variiert bei jedem Laden.
+var levelGroups = new Map();
+for(const task of tasks){
+  const count = Object.keys(task.pieces).length;
+  if(!levelGroups.has(count)) levelGroups.set(count, []);
+  levelGroups.get(count).push(task);
+}
+
+tasks = [...levelGroups.keys()]
+  .sort((a,b)=>a-b)
+  .flatMap(count=>shuffle(levelGroups.get(count)))
+  .slice(0,100);
+const state={index:0,selected:new Set(),checked:false,level:1}; const boardEl=document.getElementById("board"),progressEl=document.getElementById("progress"),feedbackEl=document.getElementById("feedback"),taskTextEl=document.getElementById("taskText");
+function cur(){return tasks[state.index]} 
+
+function getLevelByPieces(count){
+  if(count<=6) return 1;
+  if(count<=10) return 2;
+  if(count<=14) return 3;
+  if(count<=18) return 4;
+  return 5;
+} function render(){const task=cur(), threatened=new Set(state.checked?threatenedSquares(task):[]); const level=getLevelByPieces(Object.keys(task.pieces).length);
+state.level=level;
+progressEl.textContent=`Level ${level} | Aufgabe ${state.index+1}/${tasks.length} | ${task.turn==="w"?"Weiß":"Schwarz"} am Zug`; taskTextEl.textContent=`Nur ${task.turn==="w"?"schwarze":"weiße"} Figuren sind auswählbar. Bedroht heißt: Die Seite am Zug könnte diese Figur nach ihren Zugregeln schlagen.`; boardEl.innerHTML=""; for(let y=0;y<8;y++){for(let x=0;x<8;x++){const s=sq(x,y), b=document.createElement("button"); b.type="button"; b.className=`sq ${((x+y)%2)?"dark":"light"}`; b.dataset.square=s; const p=task.pieces[s]; if(p){
+          b.textContent=PIECES[p];
+          b.classList.add(p[0]==="w"?"white":"black");
+          const defenderColor=task.turn==="w"?"b":"w";
+          if(p[0]===defenderColor){
+            b.classList.add("clickable");
+            b.addEventListener("click",()=>toggle(s));
+          }
+        } if(state.selected.has(s))b.classList.add("selected"); if(state.checked&&state.selected.has(s)&&threatened.has(s))b.classList.add("correct"); if(state.checked&&state.selected.has(s)&&!threatened.has(s))b.classList.add("wrong"); if(state.checked&&threatened.has(s)&&!state.selected.has(s))b.classList.add("missed"); boardEl.appendChild(b)}}}
+function toggle(s){
+  const task=cur();
+  const p=task.pieces[s];
+  const defenderColor=task.turn==="w"?"b":"w";
+  if(!p||p[0]!==defenderColor)return;
+  if(state.selected.has(s))state.selected.delete(s); else state.selected.add(s);
+  state.checked=false; feedbackEl.textContent=""; feedbackEl.className="feedback"; render();
+}
+function check(){const solution=threatenedSquares(cur()); const selected=[...state.selected].sort(); const ok=solution.length===selected.length&&solution.every((s,i)=>s===selected[i]); state.checked=true; feedbackEl.textContent=ok?"Richtig! Alle bedrohten Figuren wurden erkannt.":"Noch nicht ganz. Rot ist nicht bedroht. Gelb ist bedroht, wurde aber noch nicht angeklickt."; feedbackEl.className=`feedback ${ok?"ok":"no"}`; render()}
+function next(){
+  state.index=(state.index+1)%tasks.length;
+  const nextTask=tasks[state.index];
+  const nextLevel=getLevelByPieces(Object.keys(nextTask.pieces).length);
+  state.level=nextLevel; state.selected.clear(); state.checked=false; feedbackEl.textContent=""; feedbackEl.className="feedback"; render()}
+document.getElementById("checkBtn").addEventListener("click",check);document.getElementById("nextBtn").addEventListener("click",next);document.getElementById("clearBtn").addEventListener("click",()=>{state.selected.clear();state.checked=false;feedbackEl.textContent="";render()}); render();
+</script>
+</body>
+</html>
